@@ -1,4 +1,4 @@
-
+import FullscreenViewer from './FullscreenViewer'
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { likeTemplate, viewTemplate } from '../../services/templateService'
