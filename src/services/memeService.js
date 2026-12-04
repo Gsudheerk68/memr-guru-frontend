@@ -5,9 +5,11 @@ const API = `${import.meta.env.VITE_API_URL}/api/memes`
 const authHeaders = () => ({
   Authorization: `Bearer ${localStorage.getItem('token')}`
 })
-
 export const getMemes = async () => {
-  const res = await axios.get(API)
+  const res = await axios.get(API, {
+    headers: authHeaders()
+  })
+
   return res.data
 }
 
