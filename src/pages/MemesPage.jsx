@@ -6,12 +6,8 @@ import {
   viewMeme,
   deleteMeme
 } from '../services/memeService'
-import { useAuth } from '../context/AuthContext'
 
-// YouTube URL detection
-const getYouTubeInfo = (url) => {
-  if (!url) return null
-
+const getYouTubeInfo = (url = '') => {
   const match = url.match(
     /(?:youtube\.com\/(?:shorts\/|watch\?v=)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
   )
@@ -27,49 +23,28 @@ const getYouTubeInfo = (url) => {
   }
 }
 
-// Get uploader ID from meme
-const getOwnerId = (meme) => {
-  return (
-    meme.userId?._id ||
-    meme.userId ||
-    meme.createdBy?._id ||
-    meme.createdBy ||
-    meme.owner?._id ||
-    meme.owner ||
-    null
-  )
-}
-
-// Check whether logged-in user owns the meme
-const isMemeOwner = (meme, currentUserId) => {
-  const ownerId = getOwnerId(meme)
-
-  return Boolean(
-    currentUserId &&
-    ownerId &&
-    String(currentUserId) === String(ownerId)
-  )
-}
-
 // ─── Grid Card ───────────────────────────────────────────────
-
-function MemeCard({ meme, onDelete, currentUserId }) {
+function MemeCard({ meme, onDelete }) {
   const [likes, setLikes] = useState(meme.likes || 0)
   const [views, setViews] = useState(meme.views || 0)
-  const [liked, setLiked] = useState(false)
+  const [liked, setLiked] = useState(Boolean(meme.isLiked))
+  const [likeLoading, setLikeLoading] = useState(false)
   const [downloading, setDownloading] = useState(false)
 
-  const isOwner = isMemeOwner(meme, currentUserId)
-
   const handleLike = async () => {
-    if (liked) return
+    if (liked || likeLoading) return
 
     try {
+      setLikeLoading(true)
+
       const updated = await likeMeme(meme._id)
+
       setLikes(updated.likes)
-      setLiked(true)
+      setLiked(Boolean(updated.isLiked))
     } catch (error) {
-      console.error('Like failed:', error)
+      console.error('Failed to like meme:', error)
+    } finally {
+      setLikeLoading(false)
     }
   }
 
@@ -78,7 +53,7 @@ function MemeCard({ meme, onDelete, currentUserId }) {
       const updated = await viewMeme(meme._id)
       setViews(updated.views)
     } catch (error) {
-      console.error('View update failed:', error)
+      console.error('Failed to update views:', error)
     }
   }
 
@@ -114,7 +89,6 @@ function MemeCard({ meme, onDelete, currentUserId }) {
       URL.revokeObjectURL(blobUrl)
     } catch (error) {
       console.error('Download failed:', error)
-      alert('Unable to download this media.')
     } finally {
       setDownloading(false)
     }
@@ -126,13 +100,11 @@ function MemeCard({ meme, onDelete, currentUserId }) {
 
     if (ytInfo) {
       return (
-        <div
-          style={{
-            position: 'relative',
-            width: '100%',
-            height: '280px'
-          }}
-        >
+        <div style={{
+          position: 'relative',
+          width: '100%',
+          height: '280px'
+        }}>
           <img
             src={ytInfo.thumbnail}
             alt="meme"
@@ -144,16 +116,14 @@ function MemeCard({ meme, onDelete, currentUserId }) {
             }}
           />
 
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              background: 'rgba(0,0,0,0.35)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}
-          >
+          <div style={{
+            position: 'absolute',
+            inset: 0,
+            background: 'rgba(0,0,0,0.35)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center'
+          }}>
             <a
               href={ytInfo.watchUrl}
               target="_blank"
@@ -230,11 +200,13 @@ function MemeCard({ meme, onDelete, currentUserId }) {
         <div className="flex justify-between text-sm text-gray-400 mb-3">
           <button
             onClick={handleLike}
-            className={`flex items-center gap-1 transition ${
+            disabled={liked || likeLoading}
+            className={`flex items-center gap-1 transition disabled:cursor-not-allowed ${
               liked ? 'text-red-400' : 'hover:text-red-400'
             }`}
           >
             {liked ? '❤️' : '🤍'} {likes}
+            {likeLoading ? ' ...' : ''}
           </button>
 
           <span>👁 {views}</span>
@@ -249,14 +221,12 @@ function MemeCard({ meme, onDelete, currentUserId }) {
             {downloading ? '⏳...' : '⬇️ Download'}
           </button>
 
-          {isOwner && (
-            <button
-              onClick={() => onDelete(meme._id)}
-              className="flex-1 py-2 rounded-xl bg-red-500/20 text-red-400 hover:bg-red-500/30 transition text-sm font-semibold"
-            >
-              🗑️ Delete
-            </button>
-          )}
+          <button
+            onClick={() => onDelete(meme._id)}
+            className="flex-1 py-2 rounded-xl bg-red-500/20 text-red-400 hover:bg-red-500/30 transition text-sm font-semibold"
+          >
+            🗑️ Delete
+          </button>
         </div>
       </div>
     </div>
@@ -264,28 +234,21 @@ function MemeCard({ meme, onDelete, currentUserId }) {
 }
 
 // ─── Reel Card ────────────────────────────────────────────────
-
-function ReelCard({
-  meme,
-  onDelete,
-  isActive,
-  currentUserId
-}) {
+function ReelCard({ meme, onDelete, isActive }) {
   const [likes, setLikes] = useState(meme.likes || 0)
   const [views, setViews] = useState(meme.views || 0)
-  const [liked, setLiked] = useState(false)
+  const [liked, setLiked] = useState(Boolean(meme.isLiked))
+  const [likeLoading, setLikeLoading] = useState(false)
   const [downloading, setDownloading] = useState(false)
 
   const videoRef = useRef(null)
-
-  const isOwner = isMemeOwner(meme, currentUserId)
 
   const handleView = async () => {
     try {
       const updated = await viewMeme(meme._id)
       setViews(updated.views)
     } catch (error) {
-      console.error('View update failed:', error)
+      console.error('Failed to update views:', error)
     }
   }
 
@@ -301,14 +264,19 @@ function ReelCard({
   }, [isActive])
 
   const handleLike = async () => {
-    if (liked) return
+    if (liked || likeLoading) return
 
     try {
+      setLikeLoading(true)
+
       const updated = await likeMeme(meme._id)
+
       setLikes(updated.likes)
-      setLiked(true)
+      setLiked(Boolean(updated.isLiked))
     } catch (error) {
-      console.error('Like failed:', error)
+      console.error('Failed to like meme:', error)
+    } finally {
+      setLikeLoading(false)
     }
   }
 
@@ -344,7 +312,6 @@ function ReelCard({
       URL.revokeObjectURL(blobUrl)
     } catch (error) {
       console.error('Download failed:', error)
-      alert('Unable to download this media.')
     } finally {
       setDownloading(false)
     }
@@ -353,30 +320,26 @@ function ReelCard({
   const ytInfo = getYouTubeInfo(meme.mediaUrl)
 
   return (
-    <div
-      style={{
-        height: '100vh',
-        width: '100%',
+    <div style={{
+      height: '100vh',
+      width: '100%',
+      position: 'relative',
+      background: '#000',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      scrollSnapAlign: 'start',
+      flexShrink: 0,
+      overflow: 'hidden',
+    }}>
+      <div style={{
         position: 'relative',
-        background: '#000',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        scrollSnapAlign: 'start',
-        flexShrink: 0,
-        overflow: 'hidden'
-      }}
-    >
-      <div
-        style={{
-          position: 'relative',
-          height: '100vh',
-          width: 'calc(100vh * 9 / 16)',
-          maxWidth: '100vw',
-          background: '#111',
-          overflow: 'hidden'
-        }}
-      >
+        height: '100vh',
+        width: 'calc(100vh * 9 / 16)',
+        maxWidth: '100vw',
+        background: '#111',
+        overflow: 'hidden',
+      }}>
         {ytInfo ? (
           <>
             <img
@@ -390,16 +353,14 @@ function ReelCard({
               }}
             />
 
-            <div
-              style={{
-                position: 'absolute',
-                inset: 0,
-                background: 'rgba(0,0,0,0.4)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}
-            >
+            <div style={{
+              position: 'absolute',
+              inset: 0,
+              background: 'rgba(0,0,0,0.4)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}>
               <a
                 href={ytInfo.watchUrl}
                 target="_blank"
@@ -446,50 +407,46 @@ function ReelCard({
           />
         )}
 
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background: 'linear-gradient(to top, rgba(0,0,0,0.85) 0%, transparent 55%)'
-          }}
-        />
+        {/* Bottom gradient */}
+        <div style={{
+          position: 'absolute',
+          inset: 0,
+          background: 'linear-gradient(to top, rgba(0,0,0,0.85) 0%, transparent 55%)'
+        }} />
 
+        {/* Caption */}
         {meme.caption && (
-          <div
-            style={{
-              position: 'absolute',
-              bottom: '90px',
-              left: '16px',
-              right: '80px'
-            }}
-          >
-            <p
-              style={{
-                color: 'white',
-                fontSize: '15px',
-                fontWeight: '600',
-                lineHeight: '1.4',
-                textShadow: '0 2px 6px rgba(0,0,0,0.8)'
-              }}
-            >
+          <div style={{
+            position: 'absolute',
+            bottom: '90px',
+            left: '16px',
+            right: '80px'
+          }}>
+            <p style={{
+              color: 'white',
+              fontSize: '15px',
+              fontWeight: '600',
+              lineHeight: '1.4',
+              textShadow: '0 2px 6px rgba(0,0,0,0.8)'
+            }}>
               {meme.caption}
             </p>
           </div>
         )}
 
-        <div
-          style={{
-            position: 'absolute',
-            right: '12px',
-            bottom: '100px',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: '20px'
-          }}
-        >
+        {/* Action buttons */}
+        <div style={{
+          position: 'absolute',
+          right: '12px',
+          bottom: '100px',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: '20px'
+        }}>
           <button
             onClick={handleLike}
+            disabled={liked || likeLoading}
             style={{
               display: 'flex',
               flexDirection: 'column',
@@ -497,27 +454,37 @@ function ReelCard({
               gap: '4px',
               background: 'none',
               border: 'none',
-              cursor: 'pointer'
+              cursor: liked || likeLoading ? 'default' : 'pointer'
             }}
           >
             <span style={{ fontSize: '30px' }}>
               {liked ? '❤️' : '🤍'}
             </span>
-            <span style={{ color: 'white', fontSize: '12px', fontWeight: '600' }}>
+
+            <span style={{
+              color: 'white',
+              fontSize: '12px',
+              fontWeight: '600',
+              textShadow: '0 1px 3px rgba(0,0,0,0.8)'
+            }}>
               {likes}
             </span>
           </button>
 
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: '4px'
-            }}
-          >
+          <div style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: '4px'
+          }}>
             <span style={{ fontSize: '26px' }}>👁</span>
-            <span style={{ color: 'white', fontSize: '12px', fontWeight: '600' }}>
+
+            <span style={{
+              color: 'white',
+              fontSize: '12px',
+              fontWeight: '600',
+              textShadow: '0 1px 3px rgba(0,0,0,0.8)'
+            }}>
               {views}
             </span>
           </div>
@@ -536,30 +503,40 @@ function ReelCard({
             }}
           >
             <span style={{ fontSize: '26px' }}>⬇️</span>
-            <span style={{ color: 'white', fontSize: '12px', fontWeight: '600' }}>
-              Save
+
+            <span style={{
+              color: 'white',
+              fontSize: '12px',
+              fontWeight: '600',
+              textShadow: '0 1px 3px rgba(0,0,0,0.8)'
+            }}>
+              {downloading ? 'Saving...' : 'Save'}
             </span>
           </button>
 
-          {isOwner && (
-            <button
-              onClick={() => onDelete(meme._id)}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: '4px',
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer'
-              }}
-            >
-              <span style={{ fontSize: '26px' }}>🗑️</span>
-              <span style={{ color: 'white', fontSize: '12px', fontWeight: '600' }}>
-                Delete
-              </span>
-            </button>
-          )}
+          <button
+            onClick={() => onDelete(meme._id)}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '4px',
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer'
+            }}
+          >
+            <span style={{ fontSize: '26px' }}>🗑️</span>
+
+            <span style={{
+              color: 'white',
+              fontSize: '12px',
+              fontWeight: '600',
+              textShadow: '0 1px 3px rgba(0,0,0,0.8)'
+            }}>
+              Delete
+            </span>
+          </button>
         </div>
       </div>
     </div>
@@ -567,12 +544,7 @@ function ReelCard({
 }
 
 // ─── Main Page ────────────────────────────────────────────────
-
 export default function MemesPage() {
-  const { user } = useAuth()
-
-  const currentUserId = user?._id || user?.id
-
   const [memes, setMemes] = useState([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -590,15 +562,15 @@ export default function MemesPage() {
   const fetchMemes = async () => {
     try {
       const data = await getMemes()
-      setMemes(Array.isArray(data) ? data : [])
+      setMemes(data)
     } catch (error) {
-      console.error('Fetching memes failed:', error)
+      console.error('Failed to fetch memes:', error)
     } finally {
       setLoading(false)
     }
   }
 
-  // Detect active reel
+  // Detect active reel using scroll
   useEffect(() => {
     const container = reelContainerRef.current
 
@@ -619,10 +591,7 @@ export default function MemesPage() {
     }
   }, [view])
 
-  // Delete meme after confirmation
   const handleDelete = async () => {
-    if (!deleteConfirm) return
-
     try {
       setDeleteLoading(true)
 
@@ -633,14 +602,8 @@ export default function MemesPage() {
       )
 
       setDeleteConfirm(null)
-      alert('Meme deleted successfully!')
     } catch (error) {
-      console.error('Delete meme failed:', error)
-      alert(
-        error.response?.data?.message ||
-        error.message ||
-        'Unable to delete meme. Please try again.'
-      )
+      console.error('Failed to delete meme:', error)
     } finally {
       setDeleteLoading(false)
     }
@@ -652,7 +615,7 @@ export default function MemesPage() {
 
   return (
     <div style={{ minHeight: '100vh' }}>
-      {/* Header */}
+      {/* Header — hidden in reel mode */}
       {view === 'grid' && (
         <div className="max-w-7xl mx-auto px-4 py-10">
           <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
@@ -663,6 +626,7 @@ export default function MemesPage() {
               </p>
             </div>
 
+            {/* View Toggle */}
             <div className="flex gap-2 glass p-1 rounded-2xl">
               <button
                 onClick={() => setView('grid')}
@@ -717,7 +681,6 @@ export default function MemesPage() {
                   key={meme._id}
                   meme={meme}
                   onDelete={setDeleteConfirm}
-                  currentUserId={currentUserId}
                 />
               ))}
             </div>
@@ -727,25 +690,22 @@ export default function MemesPage() {
 
       {/* Reel Mode */}
       {view === 'reel' && (
-        <div
-          style={{
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          background: '#000',
+          zIndex: 100
+        }}>
+          {/* Back + toggle */}
+          <div style={{
             position: 'fixed',
-            inset: 0,
-            background: '#000',
-            zIndex: 100
-          }}
-        >
-          <div
-            style={{
-              position: 'fixed',
-              top: '16px',
-              left: '16px',
-              right: '16px',
-              display: 'flex',
-              justifyContent: 'space-between',
-              zIndex: 200
-            }}
-          >
+            top: '16px',
+            left: '16px',
+            right: '16px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            zIndex: 200
+          }}>
             <button
               onClick={() => setView('grid')}
               style={{
@@ -762,15 +722,13 @@ export default function MemesPage() {
               ← Back to Grid
             </button>
 
-            <div
-              style={{
-                background: 'rgba(0,0,0,0.6)',
-                borderRadius: '12px',
-                padding: '4px',
-                display: 'flex',
-                gap: '4px'
-              }}
-            >
+            <div style={{
+              background: 'rgba(0,0,0,0.6)',
+              borderRadius: '12px',
+              padding: '4px',
+              display: 'flex',
+              gap: '4px'
+            }}>
               <button
                 onClick={() => setView('grid')}
                 style={{
@@ -805,6 +763,7 @@ export default function MemesPage() {
             </div>
           </div>
 
+          {/* Scrollable reels */}
           <div
             ref={reelContainerRef}
             style={{
@@ -820,23 +779,22 @@ export default function MemesPage() {
                 meme={meme}
                 onDelete={setDeleteConfirm}
                 isActive={index === activeReel}
-                currentUserId={currentUserId}
               />
             ))}
           </div>
         </div>
       )}
 
-      {/* Delete Confirmation Modal */}
+      {/* Delete Modal */}
       {deleteConfirm && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-[300] px-4">
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 px-4">
           <div className="bg-surface rounded-3xl p-8 w-full max-w-md text-center">
             <h2 className="text-2xl font-bold mb-3">
               Delete Meme?
             </h2>
 
             <p className="text-gray-400 mb-6">
-              Are you sure you want to delete this meme? This action cannot be undone.
+              This cannot be undone.
             </p>
 
             <div className="flex gap-3">
@@ -851,7 +809,7 @@ export default function MemesPage() {
               <button
                 onClick={() => setDeleteConfirm(null)}
                 disabled={deleteLoading}
-                className="flex-1 glass py-3 rounded-xl font-semibold disabled:opacity-50"
+                className="flex-1 glass py-3 rounded-xl font-semibold"
               >
                 Cancel
               </button>
