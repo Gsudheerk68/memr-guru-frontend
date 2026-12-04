@@ -25,7 +25,10 @@ export const uploadMeme = async (formData) => {
 }
 
 export const likeMeme = async (id) => {
-  const res = await axios.post(`${API}/${id}/like`)
+  const res = await axios.post(`${API}/${id}/like`, {}, {
+    headers: authHeaders()
+  })
+
   return res.data
 }
 
