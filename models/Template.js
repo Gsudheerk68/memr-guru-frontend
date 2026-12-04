@@ -18,6 +18,10 @@ const templateSchema = new mongoose.Schema({
     type: Date,
     default: Date.now,
   },
+  likedBy: [{
+  type: mongoose.Schema.Types.ObjectId,
+  ref: 'User'
+}],
 })
 
 export default mongoose.model('Template', templateSchema)
