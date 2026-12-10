@@ -21,6 +21,13 @@ export default function ProfilePage() {
   const [passwordLoading, setPasswordLoading] = useState(false)
 
   const headers = { Authorization: `Bearer ${getToken()}` }
+  const handleLogout = () => {
+  const confirmLogout = window.confirm("Do you want to logout?")
+
+  if (confirmLogout) {
+    logout()
+  }
+}
 
   const handleProfileSave = async () => {
     try {
@@ -166,7 +173,7 @@ export default function ProfilePage() {
             </div>
 
             <button
-              onClick={logout}
+              onClick={handlelogout}
               className="w-full rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-400 transition hover:bg-red-500/20 sm:ml-auto sm:w-auto sm:shrink-0"
             >
               Logout
