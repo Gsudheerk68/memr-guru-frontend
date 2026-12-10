@@ -1,8 +1,20 @@
+
 import { useEffect, useState } from 'react'
 import TemplateCard from '../components/cards/TemplateCard'
-import { getTemplates, updateTemplate, deleteTemplate } from '../services/templateService'
+import {
+  getTemplates,
+  updateTemplate,
+  deleteTemplate
+} from '../services/templateService'
 
 const PER_PAGE_OPTIONS = [8, 12, 16, 24, 'All']
+
+const SORT_OPTIONS = [
+  { value: 'newest', label: '🆕 Newest' },
+  { value: 'trending', label: '🔥 Trending' },
+  { value: 'likes', label: '❤️ Most Liked' },
+  { value: 'views', label: '👁 Most Viewed' }
+]
 
 export default function TemplatesPage() {
   const [templates, setTemplates] = useState([])
@@ -10,103 +22,166 @@ export default function TemplatesPage() {
   const [loading, setLoading] = useState(true)
   const [sortBy, setSortBy] = useState('newest')
   const [perPage, setPerPage] = useState(12)
+
   const [editingTemplate, setEditingTemplate] = useState(null)
-  const [editForm, setEditForm] = useState({ movie: '', actor: '', dialogue: '' })
+  const [editForm, setEditForm] = useState({
+    movie: '',
+    actor: '',
+    dialogue: ''
+  })
+
   const [editLoading, setEditLoading] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState(null)
   const [deleteLoading, setDeleteLoading] = useState(false)
 
-  useEffect(() => { fetchTemplates() }, [])
+  useEffect(() => {
+    fetchTemplates()
+  }, [])
 
   const fetchTemplates = async () => {
     try {
       const data = await getTemplates()
+
+      if (!Array.isArray(data)) {
+        throw new Error('Templates API did not return an array')
+      }
+
       setTemplates(data)
     } catch (error) {
-      console.log(error)
+      console.error('Failed to fetch templates:', error)
     } finally {
       setLoading(false)
     }
   }
 
+  // Open edit modal
   const handleEditOpen = (template) => {
     setEditingTemplate(template)
-    setEditForm({ movie: template.movie, actor: template.actor, dialogue: template.dialogue })
+
+    setEditForm({
+      movie: template.movie || '',
+      actor: template.actor || '',
+      dialogue: template.dialogue || ''
+    })
   }
 
+  // Save edited template
   const handleEditSave = async () => {
     try {
       setEditLoading(true)
-      const updated = await updateTemplate(editingTemplate._id, editForm)
-      setTemplates(prev => prev.map(t => t._id === updated._id ? updated : t))
+
+      const updated = await updateTemplate(
+        editingTemplate._id,
+        editForm
+      )
+
+      setTemplates(prev =>
+        prev.map(t => t._id === updated._id ? updated : t)
+      )
+
       setEditingTemplate(null)
     } catch (error) {
-      console.error(error)
+      console.error('Failed to update template:', error)
     } finally {
       setEditLoading(false)
     }
   }
 
+  // Delete template
   const handleDelete = async () => {
     try {
       setDeleteLoading(true)
+
       await deleteTemplate(deleteConfirm._id)
-      setTemplates(prev => prev.filter(t => t._id !== deleteConfirm._id))
+
+      setTemplates(prev =>
+        prev.filter(t => t._id !== deleteConfirm._id)
+      )
+
       setDeleteConfirm(null)
     } catch (error) {
-      console.error(error)
+      console.error('Failed to delete template:', error)
     } finally {
       setDeleteLoading(false)
     }
   }
 
   // Search filter
-const searched = templates.filter(item =>
-  item.movie?.toLowerCase().includes(search.toLowerCase()) ||
-  item.actor?.toLowerCase().includes(search.toLowerCase()) ||
-  item.dialogue?.toLowerCase().includes(search.toLowerCase())
-)
+  const searched = templates.filter(item =>
+    item.movie?.toLowerCase().includes(search.toLowerCase()) ||
+    item.actor?.toLowerCase().includes(search.toLowerCase()) ||
+    item.dialogue?.toLowerCase().includes(search.toLowerCase())
+  )
 
-  // Sort
+  // Sorting
   const sorted = [...searched].sort((a, b) => {
-    if (sortBy === 'likes') return b.likes - a.likes
-    if (sortBy === 'views') return b.views - a.views
-    if (sortBy === 'trending') return b.likes - a.likes
-    return new Date(b.createdAt) - new Date(a.createdAt) // newest
+    if (sortBy === 'likes') {
+      return (b.likes || 0) - (a.likes || 0)
+    }
+
+    if (sortBy === 'views') {
+      return (b.views || 0) - (a.views || 0)
+    }
+
+    if (sortBy === 'trending') {
+      return (b.likes || 0) - (a.likes || 0)
+    }
+
+    return new Date(b.createdAt) - new Date(a.createdAt)
   })
 
-  // Paginate
-  const displayed = perPage === 'All' ? sorted : sorted.slice(0, perPage)
+  // Display count
+  const displayed =
+    perPage === 'All'
+      ? sorted
+      : sorted.slice(0, perPage)
+
+  const inputStyle =
+    'w-full min-w-0 rounded-xl border border-white/10 bg-background px-4 py-3.5 text-sm text-white outline-none transition placeholder:text-gray-500 focus:border-primary focus:ring-2 focus:ring-primary/30'
+
+  const buttonStyle =
+    'shrink-0 rounded-xl px-3 py-2.5 text-xs font-semibold transition sm:text-sm'
 
   return (
-    <div className='max-w-7xl mx-auto px-4 py-10'>
-      <div className='mb-8'>
-        <h1 className='text-5xl font-black mb-6'>Meme Templates</h1>
+    <main className="mx-auto min-h-screen w-full max-w-7xl overflow-hidden px-3 py-6 sm:px-6 sm:py-10 lg:px-8">
+
+      {/* Page Header */}
+      <div className="mb-7 space-y-5 sm:mb-9">
+
+        <div>
+          <h1 className="text-3xl font-black text-white sm:text-4xl lg:text-5xl">
+            Meme Templates
+          </h1>
+
+          <p className="mt-2 text-sm text-gray-400 sm:text-base">
+            Explore, search and discover your favourite templates.
+          </p>
+        </div>
 
         {/* Search */}
-        <input
-          type='text'
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder='Search by movie or actor...'
-          className='w-full p-4 rounded-2xl bg-surface outline-none mb-4'
-        />
+        <div className="w-full">
+          <input
+            type="text"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Search by movie, actor or dialogue..."
+            className={inputStyle}
+          />
+        </div>
 
-        {/* Filters row */}
-        <div className='flex flex-wrap gap-3 items-center justify-between'>
-          {/* Sort */}
-          <div className='flex items-center gap-2'>
-            <span className='text-sm text-gray-400'>Sort by:</span>
-            {[
-              { value: 'newest', label: '🆕 Newest' },
-              { value: 'trending', label: '🔥 Trending' },
-              { value: 'likes', label: '❤️ Most Liked' },
-              { value: 'views', label: '👁 Most Viewed' },
-            ].map(opt => (
+        {/* Sorting */}
+        <div className="space-y-3">
+          <p className="text-sm font-semibold text-gray-400">
+            Sort templates by
+          </p>
+
+          <div className="flex gap-2 overflow-x-auto pb-2">
+            {SORT_OPTIONS.map(opt => (
               <button
                 key={opt.value}
                 onClick={() => setSortBy(opt.value)}
-                className={`px-3 py-2 rounded-xl text-sm font-semibold transition ${
+                aria-pressed={sortBy === opt.value}
+                className={`${buttonStyle} ${
                   sortBy === opt.value
                     ? 'bg-primary text-white'
                     : 'glass text-gray-400 hover:text-white'
@@ -116,40 +191,69 @@ const searched = templates.filter(item =>
               </button>
             ))}
           </div>
-
-          {/* Per page */}
-          <div className='flex items-center gap-2'>
-            <span className='text-sm text-gray-400'>Show:</span>
-            {PER_PAGE_OPTIONS.map(n => (
-              <button
-                key={n}
-                onClick={() => setPerPage(n)}
-                className={`px-3 py-2 rounded-xl text-sm font-semibold transition ${
-                  perPage === n
-                    ? 'bg-primary text-white'
-                    : 'glass text-gray-400 hover:text-white'
-                }`}
-              >
-                {n}
-              </button>
-            ))}
-          </div>
         </div>
 
-        {/* Results count */}
-        {!loading && (
-          <p className='text-sm text-gray-400 mt-3'>
-            Showing {displayed.length} of {searched.length} templates
-          </p>
-        )}
+        {/* Per page */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+
+          <div className="flex items-center gap-3">
+            <span className="shrink-0 text-sm text-gray-400">
+              Show:
+            </span>
+
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {PER_PAGE_OPTIONS.map(n => (
+                <button
+                  key={n}
+                  onClick={() => setPerPage(n)}
+                  aria-pressed={perPage === n}
+                  className={`${buttonStyle} ${
+                    perPage === n
+                      ? 'bg-primary text-white'
+                      : 'glass text-gray-400 hover:text-white'
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Results count */}
+          {!loading && (
+            <p className="text-xs text-gray-400 sm:text-sm">
+              Showing {displayed.length} of {searched.length} templates
+            </p>
+          )}
+        </div>
+
       </div>
 
+      {/* Loading */}
       {loading ? (
-        <div className='text-center py-20 text-xl'>Loading Templates...</div>
+        <div className="flex min-h-60 items-center justify-center">
+          <p className="text-base text-gray-400 sm:text-xl">
+            Loading Templates...
+          </p>
+        </div>
+
       ) : displayed.length === 0 ? (
-        <div className='text-center py-20 text-gray-400 text-xl'>No Templates Found</div>
+
+        /* Empty State */
+        <div className="flex min-h-60 flex-col items-center justify-center text-center">
+          <h2 className="text-xl font-bold text-white sm:text-2xl">
+            No Templates Found
+          </h2>
+
+          <p className="mt-2 text-sm text-gray-400">
+            Try searching with a different movie or actor name.
+          </p>
+        </div>
+
       ) : (
-        <div className='grid sm:grid-cols-2 lg:grid-cols-4 gap-6'>
+
+        /* Template Grid */
+        <div className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 sm:gap-6">
           {displayed.map(template => (
             <TemplateCard
               key={template._id}
@@ -163,74 +267,111 @@ const searched = templates.filter(item =>
 
       {/* Edit Modal */}
       {editingTemplate && (
-        <div className='fixed inset-0 bg-black/70 flex items-center justify-center z-50 px-4'>
-          <div className='bg-surface rounded-3xl p-8 w-full max-w-lg'>
-            <h2 className='text-2xl font-bold mb-6'>Edit Template</h2>
-            <div className='grid gap-4'>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-6">
+
+          <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-surface p-5 shadow-2xl sm:rounded-3xl sm:p-8">
+
+            <h2 className="mb-2 text-xl font-bold text-white sm:text-2xl">
+              Edit Template
+            </h2>
+
+            <p className="mb-5 text-sm text-gray-400">
+              Update the template details below.
+            </p>
+
+            <div className="grid gap-4">
               <input
                 value={editForm.movie}
-                onChange={e => setEditForm({ ...editForm, movie: e.target.value })}
-                placeholder='Movie Name'
-                className='p-4 rounded-xl bg-background outline-none focus:ring-2 focus:ring-primary text-white'
+                onChange={e =>
+                  setEditForm({ ...editForm, movie: e.target.value })
+                }
+                placeholder="Movie Name"
+                className={inputStyle}
               />
+
               <input
                 value={editForm.actor}
-                onChange={e => setEditForm({ ...editForm, actor: e.target.value })}
-                placeholder='Actor Name'
-                className='p-4 rounded-xl bg-background outline-none focus:ring-2 focus:ring-primary text-white'
+                onChange={e =>
+                  setEditForm({ ...editForm, actor: e.target.value })
+                }
+                placeholder="Actor Name"
+                className={inputStyle}
               />
+
               <textarea
                 value={editForm.dialogue}
-                onChange={e => setEditForm({ ...editForm, dialogue: e.target.value })}
-                placeholder='Dialogue'
-                className='p-4 rounded-xl bg-background outline-none focus:ring-2 focus:ring-primary text-white min-h-[100px]'
+                onChange={e =>
+                  setEditForm({ ...editForm, dialogue: e.target.value })
+                }
+                placeholder="Dialogue"
+                rows={4}
+                className={`${inputStyle} resize-y`}
               />
             </div>
-            <div className='flex gap-3 mt-6'>
-              <button
-                onClick={handleEditSave}
-                disabled={editLoading}
-                className='flex-1 bg-primary py-3 rounded-xl font-semibold hover:opacity-90 transition disabled:opacity-50'
-              >
-                {editLoading ? 'Saving...' : 'Save Changes'}
-              </button>
+
+            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row">
               <button
                 onClick={() => setEditingTemplate(null)}
-                className='flex-1 glass py-3 rounded-xl font-semibold hover:bg-white/10 transition'
+                disabled={editLoading}
+                className="flex-1 rounded-xl glass py-3 font-semibold text-white transition hover:bg-white/10 disabled:opacity-50"
               >
                 Cancel
               </button>
+
+              <button
+                onClick={handleEditSave}
+                disabled={editLoading}
+                className="flex-1 rounded-xl bg-primary py-3 font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+              >
+                {editLoading ? 'Saving...' : 'Save Changes'}
+              </button>
             </div>
+
           </div>
         </div>
       )}
 
       {/* Delete Modal */}
       {deleteConfirm && (
-        <div className='fixed inset-0 bg-black/70 flex items-center justify-center z-50 px-4'>
-          <div className='bg-surface rounded-3xl p-8 w-full max-w-md text-center'>
-            <h2 className='text-2xl font-bold mb-3'>Delete Template?</h2>
-            <p className='text-gray-400 mb-6'>
-              Are you sure you want to delete <span className='text-white font-semibold'>{deleteConfirm.movie}</span>? This cannot be undone.
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-6">
+
+          <div className="w-full max-w-md rounded-2xl bg-surface p-5 text-center shadow-2xl sm:rounded-3xl sm:p-8">
+
+            <h2 className="text-xl font-bold text-white sm:text-2xl">
+              Delete Template?
+            </h2>
+
+            <p className="my-5 break-words text-sm text-gray-400 sm:text-base">
+              Are you sure you want to delete{' '}
+              <span className="font-semibold text-white">
+                {deleteConfirm.movie}
+              </span>
+              ? This cannot be undone.
             </p>
-            <div className='flex gap-3'>
-              <button
-                onClick={handleDelete}
-                disabled={deleteLoading}
-                className='flex-1 bg-red-500 hover:bg-red-600 py-3 rounded-xl font-semibold transition disabled:opacity-50'
-              >
-                {deleteLoading ? 'Deleting...' : 'Yes, Delete'}
-              </button>
+
+            <div className="flex flex-col-reverse gap-3 sm:flex-row">
               <button
                 onClick={() => setDeleteConfirm(null)}
-                className='flex-1 glass py-3 rounded-xl font-semibold hover:bg-white/10 transition'
+                disabled={deleteLoading}
+                className="flex-1 rounded-xl glass py-3 font-semibold text-white transition hover:bg-white/10 disabled:opacity-50"
               >
                 Cancel
               </button>
+
+              <button
+                onClick={handleDelete}
+                disabled={deleteLoading}
+                className="flex-1 rounded-xl bg-red-500 py-3 font-semibold text-white transition hover:bg-red-600 disabled:opacity-50"
+              >
+                {deleteLoading ? 'Deleting...' : 'Yes, Delete'}
+              </button>
             </div>
+
           </div>
         </div>
       )}
-    </div>
+
+    </main>
   )
 }
+
