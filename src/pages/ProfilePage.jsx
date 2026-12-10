@@ -173,7 +173,7 @@ export default function ProfilePage() {
             </div>
 
             <button
-              onClick={handlelogout}
+              onClick={handleLogout}
               className="w-full rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm font-semibold text-red-400 transition hover:bg-red-500/20 sm:ml-auto sm:w-auto sm:shrink-0"
             >
               Logout
